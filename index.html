@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>List Copier</title>
+<style>
+    * { box-sizing: border-box; }
+    body {
+        margin: 0;
+        min-height: 100vh;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        background: #f4f6f8;
+        color: #18212f;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+    }
+    .app {
+        width: 100%;
+        max-width: 760px;
+        background: #fff;
+        border: 1px solid #e4e8ed;
+        border-radius: 18px;
+        padding: 28px;
+        box-shadow: 0 12px 40px rgba(20, 30, 45, .08);
+    }
+    h1 { margin: 0 0 6px; font-size: 28px; }
+    .subtitle { margin: 0 0 22px; color: #697586; }
+    textarea {
+        width: 100%;
+        min-height: 180px;
+        resize: vertical;
+        border: 1px solid #d7dde5;
+        border-radius: 12px;
+        padding: 15px;
+        font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+        outline: none;
+    }
+    textarea:focus { border-color: #4b7bec; box-shadow: 0 0 0 3px rgba(75,123,236,.12); }
+    button {
+        border: 0;
+        border-radius: 10px;
+        padding: 12px 18px;
+        font-weight: 700;
+        cursor: pointer;
+        transition: .15s;
+    }
+    button:hover { transform: translateY(-1px); }
+    button:disabled { opacity: .45; cursor: not-allowed; transform: none; }
+    .primary { background: #2563eb; color: #fff; }
+    .secondary { background: #eef2f7; color: #273449; }
+    .danger { background: #fee2e2; color: #b42318; }
+    .toolbar { display: flex; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+    .viewer { margin-top: 26px; display: none; }
+    .viewer.active { display: block; }
+    .card {
+        min-height: 180px;
+        border: 1px solid #e1e6ed;
+        background: #fafbfc;
+        border-radius: 15px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 28px;
+        text-align: center;
+        word-break: break-all;
+        font: 700 28px/1.35 ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    .counter { text-align: center; margin: 14px 0 10px; color: #657184; font-weight: 700; }
+    .progress {
+        height: 9px;
+        background: #e9edf2;
+        border-radius: 99px;
+        overflow: hidden;
+    }
+    .progress-bar { height: 100%; width: 0; background: #2563eb; transition: width .2s; }
+    .controls {
+        display: grid;
+        grid-template-columns: 1fr 1.2fr 1fr;
+        gap: 10px;
+        margin-top: 16px;
+    }
+    .copy { background: #16a34a; color: #fff; font-size: 16px; }
+    .status { text-align: center; min-height: 22px; margin-top: 12px; color: #16803c; font-weight: 600; }
+    .stats { display: flex; justify-content: space-between; gap: 10px; margin-top: 16px; color: #697586; font-size: 13px; }
+    .help { margin-top: 20px; color: #7a8494; font-size: 12px; line-height: 1.6; }
+    .empty {
+        text-align: center;
+        color: #7a8494;
+        padding: 35px 10px;
+        border: 1px dashed #d6dce5;
+        border-radius: 12px;
+        margin-top: 20px;
+    }
+    @media (max-width: 600px) {
+        body { padding: 12px; }
+        .app { padding: 18px; border-radius: 14px; }
+        h1 { font-size: 24px; }
+        .card { min-height: 150px; font-size: 21px; }
+        .controls { grid-template-columns: 1fr 1fr; }
+        .copy { grid-column: 1 / -1; order: -1; }
+    }
+</style>
+</head>
+<body>
+<div class="app">
+    <h1>List Copier</h1>
+    <p class="subtitle">Paste your list below. One line = one item.</p>
+
+    <textarea id="input" placeholder="Example:
+#ABC123
+#DEF456
+#GHI789"></textarea>
+
+    <div class="toolbar">
+        <button class="primary" id="loadBtn">Load List</button>
+        <button class="secondary" id="clearBtn">Clear All</button>
+    </div>
+
+    <div id="empty" class="empty">
+        No list loaded yet.
+    </div>
+
+    <section id="viewer" class="viewer">
+        <div id="itemCard" class="card"></div>
+
+        <div id="counter" class="counter">0 / 0</div>
+
+        <div class="progress">
+            <div id="progressBar" class="progress-bar"></div>
+        </div>
+
+        <div class="controls">
+            <button class="secondary" id="prevBtn">← Previous</button>
+            <button class="copy" id="copyBtn">COPY</button>
+            <button class="primary" id="nextBtn">Next →</button>
+        </div>
+
+        <div class="toolbar">
+            <button class="secondary" id="skipBtn">Skip</button>
+            <button class="danger" id="deleteBtn">Delete Item</button>
+        </div>
+
+        <div id="status" class="status"></div>
+
+        <div class="stats">
+            <span id="totalStat">Total: 0</span>
+            <span id="remainingStat">Remaining: 0</span>
+        </div>
+
+        <div class="help">
+            Keyboard: <b>←</b> Previous &nbsp; <b>→</b> Next &nbsp; <b>Ctrl/Cmd+C</b> Copy
+        </div>
+    </section>
+</div>
+
+<script>
+const input = document.getElementById("input");
+const loadBtn = document.getElementById("loadBtn");
+const clearBtn = document.getElementById("clearBtn");
+const viewer = document.getElementById("viewer");
+const empty = document.getElementById("empty");
+const itemCard = document.getElementById("itemCard");
+const counter = document.getElementById("counter");
+const progressBar = document.getElementById("progressBar");
+const prevBtn = document.getElementById("prevBtn");
+const copyBtn = document.getElementById("copyBtn");
+const nextBtn = document.getElementById("nextBtn");
+const skipBtn = document.getElementById("skipBtn");
+const deleteBtn = document.getElementById("deleteBtn");
+const status = document.getElementById("status");
+const totalStat = document.getElementById("totalStat");
+const remainingStat = document.getElementById("remainingStat");
+
+let items = JSON.parse(localStorage.getItem("listCopierItems") || "[]");
+let index = Number(localStorage.getItem("listCopierIndex") || 0);
+
+function save() {
+    localStorage.setItem("listCopierItems", JSON.stringify(items));
+    localStorage.setItem("listCopierIndex", String(index));
+}
+
+function parseInput(text) {
+    return text
+        .split(/\r?\n/)
+        .map(x => x.trim())
+        .filter(Boolean);
+}
+
+function render() {
+    if (!items.length) {
+        viewer.classList.remove("active");
+        empty.style.display = "block";
+        status.textContent = "";
+        return;
+    }
+
+    if (index < 0) index = 0;
+    if (index >= items.length) index = items.length - 1;
+
+    viewer.classList.add("active");
+    empty.style.display = "none";
+
+    itemCard.textContent = items[index];
+    counter.textContent = `${index + 1} / ${items.length}`;
+
+    const progress = ((index + 1) / items.length) * 100;
+    progressBar.style.width = progress + "%";
+
+    totalStat.textContent = `Total: ${items.length}`;
+    remainingStat.textContent = `Remaining: ${items.length - index - 1}`;
+
+    prevBtn.disabled = index === 0;
+    nextBtn.disabled = index === items.length - 1;
+
+    save();
+}
+
+function showStatus(message) {
+    status.textContent = message;
+    clearTimeout(showStatus.timer);
+    showStatus.timer = setTimeout(() => status.textContent = "", 1400);
+}
+
+async function copyCurrent() {
+    if (!items.length) return;
+
+    const text = items[index];
+
+    try {
+        await navigator.clipboard.writeText(text);
+        showStatus("Copied to clipboard ✓");
+    } catch {
+        const temp = document.createElement("textarea");
+        temp.value = text;
+        document.body.appendChild(temp);
+        temp.select();
+        document.execCommand("copy");
+        temp.remove();
+        showStatus("Copied to clipboard ✓");
+    }
+}
+
+loadBtn.addEventListener("click", () => {
+    const newItems = parseInput(input.value);
+
+    if (!newItems.length) {
+        showStatus("Please enter at least one item.");
+        return;
+    }
+
+    items = newItems;
+    index = 0;
+    render();
+    showStatus(`${items.length} items loaded.`);
+});
+
+clearBtn.addEventListener("click", () => {
+    if (!items.length && !input.value.trim()) return;
+
+    if (confirm("Clear the entire list?")) {
+        items = [];
+        index = 0;
+        input.value = "";
+        localStorage.removeItem("listCopierItems");
+        localStorage.removeItem("listCopierIndex");
+        render();
+    }
+});
+
+copyBtn.addEventListener("click", copyCurrent);
+
+nextBtn.addEventListener("click", () => {
+    if (index < items.length - 1) {
+        index++;
+        render();
+        status.textContent = "";
+    }
+});
+
+prevBtn.addEventListener("click", () => {
+    if (index > 0) {
+        index--;
+        render();
+        status.textContent = "";
+    }
+});
+
+skipBtn.addEventListener("click", () => {
+    if (index < items.length - 1) {
+        index++;
+        render();
+        showStatus("Skipped.");
+    } else {
+        showStatus("This is the last item.");
+    }
+});
+
+deleteBtn.addEventListener("click", () => {
+    if (!items.length) return;
+
+    const deleted = items[index];
+    items.splice(index, 1);
+
+    if (index >= items.length) index = Math.max(0, items.length - 1);
+
+    render();
+    if (deleted) showStatus("Item deleted.");
+});
+
+document.addEventListener("keydown", (e) => {
+    if (!items.length) return;
+
+    const tag = document.activeElement.tagName.toLowerCase();
+
+    // Allow normal typing/navigation inside textarea.
+    if (tag === "textarea" && e.key !== "Escape") return;
+
+    if (e.key === "ArrowRight") {
+        e.preventDefault();
+        nextBtn.click();
+    }
+
+    if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        prevBtn.click();
+    }
+
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "c") {
+        e.preventDefault();
+        copyCurrent();
+    }
+});
+
+// Restore saved data when the page opens.
+if (items.length) {
+    if (index >= items.length) index = items.length - 1;
+    render();
+}
+</script>
+</body>
+</html>
